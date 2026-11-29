@@ -16,7 +16,7 @@ RESUME_CLOUD_URL = "https://nileshsharma9571-dotcom.github.io/nilesh-growthos/da
 ENV_FILE = os.path.join(BASE_DIR, ".env")
 
 from telegram_notifier import send_telegram_alert
-from email_verifier import is_valid_email
+from email_verifier import is_valid_email, KNOWN_BOUNCED_EMAILS
 from discovery_engine import discover_fresh_jobs, discover_fresh_leads, strip_phone_spaces
 from follow_up_engine import process_day3_follow_ups
 
@@ -93,19 +93,43 @@ def run_growth_cycle():
     jobs = load_json(JOBS_FILE, [])
     leads = load_json(LEADS_FILE, [])
 
-    # Clean out irrelevant US-only jobs from previous runs & flatten key_skills
-    jobs = [j for j in jobs if "united states" not in j.get("title", "").lower() and "content reviewer" not in j.get("title", "").lower()]
+    # Clean out irrelevant US-only jobs, deduplicate by (title, company), & flatten key_skills
+    seen_job_keys = set()
+    clean_jobs = []
     for j in jobs:
+        if "united states" in j.get("title", "").lower() or "content reviewer" in j.get("title", "").lower():
+            continue
+        jk = (j.get("title", "").strip().lower(), j.get("company", "").strip().lower())
+        if jk in seen_job_keys:
+            continue
+        seen_job_keys.add(jk)
         if isinstance(j.get("key_skills"), list):
             j["key_skills"] = [", ".join(map(str, x)) if isinstance(x, list) else str(x) for x in j["key_skills"]]
+        clean_jobs.append(j)
+    jobs = clean_jobs
+
+    # Deduplicate leads by business_name, remove bounced emails & unverified wa_links
+    seen_lead_names = set()
+    clean_leads = []
+    for l in leads:
+        bn = l.get("business_name", "").strip().lower()
+        if not bn or bn in seen_lead_names:
+            continue
+        seen_lead_names.add(bn)
+        if l.get("email") and l["email"].strip().lower() in KNOWN_BOUNCED_EMAILS:
+            l["email"] = None
+        if not l.get("wa_verified"):
+            l["wa_link"] = None
+        clean_leads.append(l)
+    leads = clean_leads
 
     existing_job_ids = {j["id"] for j in jobs}
     existing_lead_ids = {l["id"] for l in leads}
 
     # 1. DYNAMIC DISCOVERY
     print("[1] Discovering fresh digital marketing jobs & local client leads...")
-    fresh_jobs = discover_fresh_jobs(existing_job_ids, count=6)
-    fresh_leads = discover_fresh_leads(existing_lead_ids, count=5)
+    fresh_jobs = discover_fresh_jobs(existing_job_ids, count=6, existing_keys=seen_job_keys)
+    fresh_leads = discover_fresh_leads(existing_lead_ids, count=5, existing_names=seen_lead_names)
 
     for fj in fresh_jobs:
         fj["batch_time"] = f"{time_str} • Updated Today ({today_str})"
@@ -127,6 +151,7 @@ def run_growth_cycle():
         save_json(LEADS_FILE, leads)
         print(f"    [+] Added {len(fresh_leads)} fresh client leads (Total: {len(leads)})")
     else:
+        save_json(LEADS_FILE, leads)
         print("    [*] All current business leads already indexed.")
 
     # 2. TELEGRAM ALERTS: Fresh Jobs
