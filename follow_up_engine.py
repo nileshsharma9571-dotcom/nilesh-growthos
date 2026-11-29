@@ -9,6 +9,7 @@ import datetime
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from telegram_notifier import send_telegram_alert
+from email_verifier import is_valid_email, KNOWN_BOUNCED_EMAILS
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -110,6 +111,8 @@ def process_day3_follow_ups():
     # 2. Check history for contacts sent >= 3 days ago without reply or follow-up
     now = datetime.datetime.now()
     log_data.setdefault("followed_up", [])
+    log_data.setdefault("bounced_emails", [])
+    bounced_set = set(e.lower() for e in log_data["bounced_emails"]) | KNOWN_BOUNCED_EMAILS
     history = log_data.get("history", [])
 
     followups_sent = 0
@@ -119,6 +122,13 @@ def process_day3_follow_ups():
         timestamp_str = record.get("timestamp")
 
         if not recipient or rec_type != "client":
+            continue
+
+        if recipient.lower() in bounced_set:
+            continue
+
+        valid_em, _ = is_valid_email(recipient, check_smtp=False)
+        if not valid_em:
             continue
 
         if recipient in log_data["replied_contacts"] or recipient in log_data["followed_up"]:
