@@ -504,12 +504,14 @@ def generate_job_record(template, today_str, time_str):
         "cover_note": cover_note
     }
 
-def discover_fresh_jobs(existing_job_ids, count=6):
-    """Discovers fresh India + Worldwide Remote jobs across multiple platforms."""
+def discover_fresh_jobs(existing_job_ids, count=6, existing_keys=None):
+    """Discovers fresh India + Worldwide Remote jobs across multiple platforms without duplicates."""
     now = datetime.datetime.now()
     today_str = now.strftime("%b %d, %Y")
     time_str = now.strftime("%I:%M %p")
     discovered = []
+    if existing_keys is None:
+        existing_keys = set()
 
     # 1. Live Remote Feeds (Remotive, Jobicy, Himalayas, WeWorkRemotely)
     live_remote_pool = []
@@ -520,7 +522,8 @@ def discover_fresh_jobs(existing_job_ids, count=6):
             pass
 
     for rj in live_remote_pool:
-        if rj["id"] not in existing_job_ids:
+        key = (rj["title"].strip().lower(), rj["company"].strip().lower())
+        if rj["id"] not in existing_job_ids and key not in existing_keys:
             title = rj["title"]
             company = rj["company"]
             discovered.append({
@@ -549,18 +552,20 @@ def discover_fresh_jobs(existing_job_ids, count=6):
                 "cover_note": f"Dear {company} Team,\n\nI am applying for {title}. View my verified resume: {RESUME_CLOUD_URL}\n\nRegards,\nNilesh Acharya | +91 95713 34850"
             })
             existing_job_ids.add(rj["id"])
-            if len(discovered) >= 3:
+            existing_keys.add(key)
+            if len(discovered) >= 4:
                 break
 
     # 2. Verified Indian Agencies & Multi-Platform Portals (Indeed, Naukri, LinkedIn, Internshala + Direct HR Emails)
     pool_copy = list(VERIFIED_INDIAN_JOB_POOL)
-    # Prioritize entries with verified hr_email so email outreach never stalls
     pool_copy.sort(key=lambda x: (0 if x.get("hr_email") else 1, random.random()))
     for tmpl in pool_copy:
         job = generate_job_record(tmpl, today_str, time_str)
-        if job["id"] not in existing_job_ids:
+        key = (job["title"].strip().lower(), job["company"].strip().lower())
+        if job["id"] not in existing_job_ids and key not in existing_keys:
             discovered.append(job)
             existing_job_ids.add(job["id"])
+            existing_keys.add(key)
             if len(discovered) >= count:
                 break
 
@@ -634,12 +639,12 @@ VERIFIED_BUSINESS_CLIENT_POOL = [
         "city": "Jaipur (Mansarovar)",
         "state": "Rajasthan",
         "phone": "+91 82337 92911",
-        "email": "info@youdent.in",
+        "email": None,
         "reviews": "4.8★ (340+ Verified Reviews on Google)",
         "audit_problem": "Google Maps par 340+ reviews hain, par clinic website par koi direct automated WhatsApp slot booking bot nahi hai. Evening/Sunday implant inquiry calls miss hoti hain.",
         "solution_offered": "24x7 WhatsApp Automated Booking Bot + Local Google Search Ads for Dental Implants.",
         "owner_title": "Dr. Rajesh Gupta Sahab",
-        "wa_verified": True
+        "wa_verified": False
     },
     {
         "id_base": "lead-jaijinendra-durgapura",
@@ -653,7 +658,7 @@ VERIFIED_BUSINESS_CLIENT_POOL = [
         "audit_problem": "Patients ko periodic dental cleaning aur braces follow-up ke liye automatic WhatsApp reminder nahi jaata, jisse repeat revenue miss hota hai.",
         "solution_offered": "Automated Patient Recall & Retention WhatsApp Engine + Google Local Map SEO Dominance.",
         "owner_title": "Dr. Lalit Garg Sahab",
-        "wa_verified": True
+        "wa_verified": False
     },
     {
         "id_base": "lead-anytimefitness-vaishali",
@@ -667,7 +672,7 @@ VERIFIED_BUSINESS_CLIENT_POOL = [
         "audit_problem": "Instagram profile par aane wale visitors ko instant '1-Day Free VIP Trial Pass' claim karne ka WhatsApp system nahi hai.",
         "solution_offered": "'Claim 1-Day VIP Pass' Instant WhatsApp Funnel + Local Vaishali Nagar Instagram Video Ads.",
         "owner_title": "Branch Manager",
-        "wa_verified": True
+        "wa_verified": False
     },
     {
         "id_base": "lead-allen-gopalpura",
@@ -690,7 +695,7 @@ VERIFIED_BUSINESS_CLIENT_POOL = [
         "city": "Alwar / Bhiwadi",
         "state": "Rajasthan",
         "phone": "+91 99100 88214",
-        "email": "sales@ashianahousing.com",
+        "email": None,
         "reviews": "4.6★ (310+ Reviews)",
         "audit_problem": "Plot aur villa buyers ke liye retargeting ads aur instant 5-second WhatsApp lead responder missing hai.",
         "solution_offered": "5-Second Instant WhatsApp Lead Connect Bot + High-Intent Meta Property Ads targeting Delhi/NCR.",
@@ -709,7 +714,7 @@ VERIFIED_BUSINESS_CLIENT_POOL = [
         "audit_problem": "Local Vaishali Nagar implant aur aligner searches par paid Google Search dominance improve karne ki zarurat hai.",
         "solution_offered": "Hyper-Local Google Search Ads + Direct Call & WhatsApp Consultation Funnel.",
         "owner_title": "Clinic Head",
-        "wa_verified": True
+        "wa_verified": False
     },
     {
         "id_base": "lead-goldsgym-cscheme",
@@ -718,7 +723,7 @@ VERIFIED_BUSINESS_CLIENT_POOL = [
         "city": "Jaipur (C-Scheme)",
         "state": "Rajasthan",
         "phone": "+91 98290 11220",
-        "email": "jaipur@goldsgym.in",
+        "email": None,
         "reviews": "4.6★ (380+ Reviews)",
         "audit_problem": "Seasonal transformation challenges aur corporate membership leads ke liye automated Meta Lead Ads funnel missing hai.",
         "solution_offered": "Meta Lead Ads + Instant WhatsApp Membership Brochure & Trial Pass Bot.",
@@ -732,12 +737,12 @@ VERIFIED_BUSINESS_CLIENT_POOL = [
         "city": "Jaipur (Malviya Nagar / Jawahar Circle)",
         "state": "Rajasthan",
         "phone": "+91 95491 58888",
-        "email": "info@eternalheart.org",
+        "email": None,
         "reviews": "4.7★ (2,100+ Reviews)",
         "audit_problem": "Full-body preventive health checkup packages ke liye dedicated local Meta/Google campaign funnel optimize ho sakta hai.",
         "solution_offered": "Health Checkup Package Landing Page + Direct WhatsApp Booking Automation.",
         "owner_title": "Marketing Head",
-        "wa_verified": True
+        "wa_verified": False
     },
     {
         "id_base": "lead-asg-eye-jaipur",
@@ -751,7 +756,7 @@ VERIFIED_BUSINESS_CLIENT_POOL = [
         "audit_problem": "LASIK aur cataract awareness queries ko WhatsApp par instant doctor slot me convert karne ka flow optimize ho sakta hai.",
         "solution_offered": "High-Intent Google Search Ads for LASIK + Instant WhatsApp Appointment Flow.",
         "owner_title": "Center Manager",
-        "wa_verified": True
+        "wa_verified": False
     },
     {
         "id_base": "lead-vlcc-malviyanagar",
@@ -831,21 +836,25 @@ def generate_lead_record(template, today_str, time_str):
         "wa_link": wa_link
     }
 
-def discover_fresh_leads(existing_lead_ids, count=5):
-    """Discovers fresh local business client leads from live Overpass API + verified Rajasthan/NCR pool."""
+def discover_fresh_leads(existing_lead_ids, count=5, existing_names=None):
+    """Discovers fresh local business client leads from live Overpass API + verified Rajasthan/NCR pool without duplicates."""
     now = datetime.datetime.now()
     today_str = now.strftime("%b %d, %Y")
     time_str = now.strftime("%I:%M %p")
     discovered = []
+    if existing_names is None:
+        existing_names = set()
 
     # 1. Live Overpass API real businesses
     osm_leads = fetch_overpass_local_businesses()
     for tmpl in osm_leads:
         rec = generate_lead_record(tmpl, today_str, time_str)
-        if rec["id"] not in existing_lead_ids:
+        b_key = rec["business_name"].strip().lower()
+        if rec["id"] not in existing_lead_ids and b_key not in existing_names:
             discovered.append(rec)
             existing_lead_ids.add(rec["id"])
-            if len(discovered) >= 3:
+            existing_names.add(b_key)
+            if len(discovered) >= 4:
                 break
 
     # 2. Verified Rajasthan & NCR Pool (prioritize entries with email so email outreach runs every cycle)
@@ -853,9 +862,11 @@ def discover_fresh_leads(existing_lead_ids, count=5):
     pool_copy.sort(key=lambda x: (0 if x.get("email") else 1, random.random()))
     for tmpl in pool_copy:
         rec = generate_lead_record(tmpl, today_str, time_str)
-        if rec["id"] not in existing_lead_ids:
+        b_key = rec["business_name"].strip().lower()
+        if rec["id"] not in existing_lead_ids and b_key not in existing_names:
             discovered.append(rec)
             existing_lead_ids.add(rec["id"])
+            existing_names.add(b_key)
             if len(discovered) >= count:
                 break
 
