@@ -128,8 +128,8 @@ def run_growth_cycle():
 
     # 1. DYNAMIC DISCOVERY
     print("[1] Discovering fresh digital marketing jobs & local client leads...")
-    fresh_jobs = discover_fresh_jobs(existing_job_ids, count=6, existing_keys=seen_job_keys)
-    fresh_leads = discover_fresh_leads(existing_lead_ids, count=5, existing_names=seen_lead_names)
+    fresh_jobs = discover_fresh_jobs(existing_job_ids, count=10, existing_keys=seen_job_keys)
+    fresh_leads = discover_fresh_leads(existing_lead_ids, count=6, existing_names=seen_lead_names)
 
     for fj in fresh_jobs:
         fj["batch_time"] = f"{time_str} • Updated Today ({today_str})"
