@@ -187,6 +187,89 @@ def fetch_weworkremotely_jobs():
         print(f"[!] WeWorkRemotely fetch notice: {e}")
         return []
 
+def fetch_indeed_gmail_jobs(max_emails=5):
+    """Parses real, live Indeed Job Alert emails directly from Nilesh's Gmail inbox via IMAP."""
+    import imaplib, email as py_email
+    job_email = os.environ.get("JOB_EMAIL")
+    job_pass = os.environ.get("JOB_APP_PASS")
+    env_path = os.path.join(BASE_DIR, ".env")
+    if (not job_email or not job_pass) and os.path.exists(env_path):
+        try:
+            with open(env_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if line.startswith("JOB_EMAIL="):
+                        job_email = job_email or line.split("=", 1)[1]
+                    elif line.startswith("JOB_APP_PASS="):
+                        job_pass = job_pass or line.split("=", 1)[1]
+        except Exception:
+            pass
+    if not job_email or not job_pass:
+        return []
+
+    jobs_out = []
+    seen_jk = set()
+    try:
+        m = imaplib.IMAP4_SSL("imap.gmail.com", timeout=12)
+        m.login(job_email, job_pass)
+        m.select("inbox")
+        st, data = m.search(None, "FROM", "jobalert.indeed.com")
+        ids = data[0].split()[-max_emails:] if st == "OK" and data[0] else []
+        for mid in reversed(ids):
+            _, md = m.fetch(mid, "(RFC822)")
+            if not md or not isinstance(md[0], tuple):
+                continue
+            msg = py_email.message_from_bytes(md[0][1])
+            plain = ""
+            for part in msg.walk():
+                if part.get_content_type() == "text/plain":
+                    plain = part.get_payload(decode=True).decode("utf-8", errors="ignore")
+                    break
+            if not plain:
+                continue
+            blocks = re.split(r"(https://in\.indeed\.com/rc/clk/dl\?[^\s]+)", plain)
+            for i in range(0, len(blocks) - 1, 2):
+                text_part = blocks[i].strip()
+                url_part = blocks[i + 1].strip()
+                jk_m = re.search(r"jk=([a-f0-9]+)", url_part)
+                if not jk_m:
+                    continue
+                jk = jk_m.group(1)
+                if jk in seen_jk:
+                    continue
+                lines = [l.strip() for l in text_part.splitlines() if l.strip()]
+                if any("See matching results on Indeed" in l for l in lines):
+                    idx = max(idx for idx, l in enumerate(lines) if "See matching results on Indeed" in l or l.startswith("https://"))
+                    lines = lines[idx + 1:]
+                if len(lines) < 2:
+                    continue
+                title = lines[0]
+                if not is_marketing_role(title):
+                    continue
+                comp_loc = lines[1]
+                parts = comp_loc.split(" - ", 1)
+                company = parts[0].strip()
+                location = parts[1].strip() if len(parts) > 1 else "Remote / India"
+                salary = next((l for l in lines[2:5] if "₹" in l or "month" in l.lower() or "year" in l.lower()), "Best in Industry")
+                is_wfh = "remote" in location.lower() or "work from home" in title.lower() or "wfh" in title.lower()
+                easily = any("easily apply" in l.lower() for l in lines)
+                seen_jk.add(jk)
+                jobs_out.append({
+                    "id": f"indeed-{jk}",
+                    "title": title,
+                    "company": company,
+                    "location": f"{location} ({'WFH' if is_wfh else 'India'})",
+                    "job_category": "WFH" if is_wfh else "Office",
+                    "apply_link": f"https://in.indeed.com/viewjob?jk={jk}",
+                    "tags": ["Indeed Live Alert", "Easily Apply" if easily else "Direct Apply", "Digital Marketing"],
+                    "salary": salary,
+                    "match_score": "96%" if easily else "93%"
+                })
+        m.logout()
+    except Exception as e:
+        print(f"[!] Indeed Gmail parser notice: {e}")
+    return jobs_out
+
 # -------------------------------------------------------------
 # 2. EXPANDED INDIAN AGENCIES & MULTI-PLATFORM PORTALS
 # -------------------------------------------------------------
@@ -504,14 +587,59 @@ def generate_job_record(template, today_str, time_str):
         "cover_note": cover_note
     }
 
-def discover_fresh_jobs(existing_job_ids, count=6, existing_keys=None):
-    """Discovers fresh India + Worldwide Remote jobs across multiple platforms without duplicates."""
+def discover_fresh_jobs(existing_job_ids, count=8, existing_keys=None):
+    """Discovers fresh Indeed India + Worldwide Remote + Agency jobs across multiple platforms without duplicates."""
     now = datetime.datetime.now()
     today_str = now.strftime("%b %d, %Y")
     time_str = now.strftime("%I:%M %p")
     discovered = []
     if existing_keys is None:
         existing_keys = set()
+
+    # 0. PRIORITY: Live Indeed India Vacancies from Nilesh's Gmail Inbox
+    indeed_jobs = fetch_indeed_gmail_jobs(max_emails=6)
+    for ij in indeed_jobs:
+        key = (ij["title"].strip().lower(), ij["company"].strip().lower())
+        if ij["id"] not in existing_job_ids and key not in existing_keys:
+            title = ij["title"]
+            company = ij["company"]
+            is_wfh = ij["job_category"] == "WFH"
+            discovered.append({
+                "id": ij["id"],
+                "title": title,
+                "company": company,
+                "location": ij["location"],
+                "job_category": ij["job_category"],
+                "type": "Full-Time (Remote WFH)" if is_wfh else "Full-Time (India)",
+                "experience": "1-3 Years",
+                "salary": ij["salary"],
+                "match_score": ij["match_score"],
+                "key_skills": ij["tags"],
+                "hr_email": None,
+                "phone": None,
+                "is_mobile": False,
+                "apply_link": ij["apply_link"],
+                "wa_apply_text": (
+                    f"Radhe Radhe {company} Hiring Team 🙏\n\n"
+                    f"I am Nilesh Acharya, applying for {title} via Indeed India. "
+                    f"9x Google Ads & Semrush SEO Certified. Resume: {RESUME_CLOUD_URL}\n"
+                    f"Contact: +91 95713 34850 | nileshsharma3011@gmail.com"
+                ),
+                "batch_time": f"{time_str} • Indeed Live Alert ({today_str})",
+                "status": f"Ready to Apply (Score {ij['match_score']})",
+                "cover_note": (
+                    f"Dear {company} Hiring Team,\n\n"
+                    f"I am applying for the {title} role ({ij['location']}). "
+                    f"I hold 9x Google Ads Certifications and Semrush SEO Certification, with hands-on experience "
+                    f"in Meta Ads, Google Ads, WordPress CRO, and Social Media Growth at Leelmax Infotech (Jaipur) & NFPCY Real Estate.\n\n"
+                    f"View My Verified Resume: {RESUME_CLOUD_URL}\n\n"
+                    f"Warm regards,\nNilesh Acharya | +91 95713 34850 | nileshsharma3011@gmail.com"
+                )
+            })
+            existing_job_ids.add(ij["id"])
+            existing_keys.add(key)
+            if len(discovered) >= 5:
+                break
 
     # 1. Live Remote Feeds (Remotive, Jobicy, Himalayas, WeWorkRemotely)
     live_remote_pool = []
