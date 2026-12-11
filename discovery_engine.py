@@ -66,7 +66,11 @@ def is_marketing_role(title_str):
         "paid media", "paid social", "acquisition", "marketing executive",
         "marketing specialist", "marketing manager", "marketing associate", "cro", "email market"
     ]
-    exclude_kw = ["engineer", "developer", "rails", "python", "java", "reviewer", "nurse", "sales rep", "cold call", "recruiter", "hr "]
+    exclude_kw = [
+        "engineer", "developer", "rails", "python", "java", "reviewer", "nurse",
+        "sales rep", "cold call", "recruiter", "hr ", "senior", "sr.", "director",
+        "head of", "vp ", "vice president", "5+ years", "4+ years"
+    ]
     if any(ex in t for ex in exclude_kw):
         return False
     return any(kw in t for kw in valid_kw)
@@ -187,7 +191,7 @@ def fetch_weworkremotely_jobs():
         print(f"[!] WeWorkRemotely fetch notice: {e}")
         return []
 
-def fetch_indeed_gmail_jobs(max_emails=5):
+def fetch_indeed_gmail_jobs(max_emails=3):
     """Parses real, live Indeed Job Alert emails directly from Nilesh's Gmail inbox via IMAP."""
     import imaplib, email as py_email
     job_email = os.environ.get("JOB_EMAIL")
@@ -210,7 +214,7 @@ def fetch_indeed_gmail_jobs(max_emails=5):
     jobs_out = []
     seen_jk = set()
     try:
-        m = imaplib.IMAP4_SSL("imap.gmail.com", timeout=12)
+        m = imaplib.IMAP4_SSL("imap.gmail.com", timeout=25)
         m.login(job_email, job_pass)
         m.select("inbox")
         st, data = m.search(None, "FROM", "jobalert.indeed.com")
